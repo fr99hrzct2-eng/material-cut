@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14251f">
+<title>材料取りプランナー</title>
+<style>
+:root{--bg:#f3f5f2;--card:#fff;--ink:#17231e;--muted:#68756e;--line:#dce4de;--green:#176b4b;--green2:#e8f3ed;--orange:#a85b18;--red:#b33a32}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;padding:env(safe-area-inset-top) 14px calc(24px + env(safe-area-inset-bottom))}
+header{padding:22px 4px 16px}h1{font-size:23px;margin:0 0 5px;letter-spacing:.02em}header p{margin:0;color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #17231e08}
+h2{font-size:16px;margin:0 0 13px}.sub{font-size:12px;color:var(--muted);margin:-7px 0 12px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+input{width:100%;min-width:0;border:1px solid #cfd9d2;border-radius:10px;padding:11px 10px;font-size:16px;background:#fff;color:var(--ink)}
+input:focus{outline:2px solid #8ebda5;border-color:var(--green)}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.material-head,.material-row{display:grid;grid-template-columns:minmax(0,1fr) 82px 36px;gap:8px;align-items:end}
+.material-head{font-size:11px;color:var(--muted);padding:0 2px 6px}
+.material-row{margin:7px 0}
+.material-row input{padding:10px 8px}
+.remove{height:42px;border:0;background:#f8e9e7;color:var(--red);border-radius:9px;font-size:20px}
+button{border:0;border-radius:11px;padding:12px 14px;font-size:14px;font-weight:650;cursor:pointer}
+.primary{background:var(--green);color:#fff;width:100%;font-size:16px;padding:15px}
+.secondary{background:var(--green2);color:var(--green)}
+.ghost{background:#f0f3f1;color:#405047}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}
+#result{display:none}.summary{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}
+.metric{background:#f3f7f4;border-radius:12px;padding:12px}.metric strong{display:block;font-size:25px;color:var(--green);line-height:1.2}.metric span{font-size:11px;color:var(--muted)}
+.bar{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.bar-title{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:14px}
+.bar-title small{font-weight:500;color:var(--muted)}
+.track{height:17px;background:#edf1ee;border-radius:5px;overflow:hidden;display:flex;margin:10px 0 7px}
+.segment{height:100%;background:#328c65;border-right:1px solid #fff;min-width:1px}
+.track .waste{background:#f2c58e}
+.detail{font-size:12px;color:var(--muted);line-height:1.7}
+.tag{display:inline-block;background:var(--green2);color:var(--green);padding:3px 7px;border-radius:6px;font-size:11px;margin:2px}
+.note{font-size:12px;color:var(--muted);line-height:1.6}
+.savegrid{display:grid;grid-template-columns:1fr;gap:9px}
+.saved-item{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px}
+.saved-item strong{font-size:13px;display:block}.saved-item small{color:var(--muted);font-size:11px}
+.saved-item button{padding:8px 10px}
+.empty{color:var(--muted);font-size:13px;padding:8px 0}
+.warning{color:var(--orange);font-size:12px;margin-top:9px}
+footer{text-align:center;color:#8a958e;font-size:11px;padding:12px 0}
+@media(min-width:650px){body{max-width:700px;margin:auto}.savegrid{grid-template-columns:1fr 1fr}}
+</style>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+</head>
+<body>
+<header><h1>材料取りプランナー</h1><p>定尺材から、ムダの少ない切断組み合わせを自動計算</p></header>
+
+<section class="card">
+<h2>① 基本条件</h2>
+<div class="settings">
+ <div><label for="stock">定尺材の長さ（mm）</label><input id="stock" type="number" min="1" step="1" value="5500"></div>
+ <div><label for="kerf">刃厚・切断ロス（mm）</label><input id="kerf" type="number" min="0" step="0.1" value="3"></div>
+</div>
+</section>
+
+<section class="card">
+<h2>② 切り出す材料</h2>
+<p class="sub">長さと必要数量を入力。行は自由に追加できます。</p>
+<div class="material-head"><span>材料の長さ（mm）</span><span>数量</span><span></span></div>
+<div id="rows"></div>
+<button class="secondary" id="add" style="width:100%;margin-top:7px">＋ 材料を追加</button>
+</section>
+
+<button class="primary" id="calculate">最適な材料取りを計算する</button>
+<div id="error" class="warning" role="alert"></div>
+
+<section class="card" id="result">
+<h2>③ 計算結果</h2>
+<div class="summary">
+ <div class="metric"><strong id="bars">-</strong><span>必要な定尺材の本数</span></div>
+ <div class="metric"><strong id="totalWaste">-</strong><span>残材合計（mm）</span></div>
+</div>
+<div class="note" id="efficiency"></div>
+<div id="patterns"></div>
+<p class="note">※各切り出し材につき1回切断する前提で、刃厚分を差し引いています。端材をそのまま製品として使う場合など、切断回数が異なる加工では結果も変わります。</p>
+</section>
+
+<section class="card">
+<h2>④ 名前を付けて保存</h2>
+<div style="margin-bottom:10px"><label for="planName">保存名</label><input id="planName" type="text" placeholder="例：現場A・手すり材料"></div>
+<button class="secondary" id="save" style="width:100%">この条件と計算結果を保存</button>
+<p class="note" style="margin:9px 0 0">保存データはこのiPhoneのブラウザ内に保存されます。同じブラウザで開けば、あとから呼び出せます。</p>
+</section>
+
+<section class="card">
+<h2>保存した材料取り</h2>
+<div id="saved" class="savegrid"><div class="empty">保存データはありません。</div></div>
+</section>
+<footer>材料取りプランナー · mm単位</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let lastResult=null;
+function addRow(length='',qty=1){
+ const row=document.createElement('div');row.className='material-row';
+ row.innerHTML='<input class="len" type="number" min="1" step="1" placeholder="例：1250" aria-label="材料の長さ"><input class="qty" type="number" min="1" step="1" value="1" aria-label="数量"><button class="remove" type="button" aria-label="この行を削除">×</button>';
+ row.querySelector('.len').value=length;row.querySelector('.qty').value=qty;
+ row.querySelector('.remove').onclick=()=>{if($('rows').children.length>1)row.remove();else{row.querySelector('.len').value='';row.querySelector('.qty').value=1;}};
+ $('rows').appendChild(row);
+}
+function getInput(){
+ const stock=Number($('stock').value),kerf=Number($('kerf').value);
+ if(!Number.isFinite(stock)||stock<=0)throw Error('定尺材の長さを正しく入力してください。');
+ if(!Number.isFinite(kerf)||kerf<0)throw Error('刃厚は0以上で入力してください。');
+ const items=[];
+ for(const r of $('rows').children){
+  const len=Number(r.querySelector('.len').value),qty=Number(r.querySelector('.qty').value);
+  if(!r.querySelector('.len').value)continue;
+  if(!Number.isFinite(len)||len<=0||!Number.isInteger(qty)||qty<1)throw Error('材料の長さと数量を正しく入力してください。');
+  if(len+kerf>stock+1e-9)throw Error(`長さ ${len}mm の材料は、刃厚を含めると定尺材に入りません。`);
+  for(let i=0;i<qty;i++)items.push({len,serial:items.length});
+ }
+ if(!items.length)throw Error('切り出す材料を1つ以上入力してください。');
+ if(items.length>180)throw Error('一度に計算できる数量は180個までです。');
+ return {stock,kerf,items};
+}
+// Exact bin-count search with symmetry pruning; first-fit decreasing supplies an upper bound.
+function solve(data){
+ const {stock,kerf}=data;
+ const items=[...data.items].sort((a,b)=>(b.len-a.len)||(a.serial-b.serial));
+ const sizes=items.map(x=>x.len+kerf);
+ const total=sizes.reduce((a,b)=>a+b,0);
+ const lower=Math.ceil((total-1e-8)/stock);
+ let greedy=[];
+ for(let i=0;i<items.length;i++){
+  let j=greedy.findIndex(b=>b.used+sizes[i]<=stock+1e-8);
+  if(j<0){greedy.push({used:0,items:[]});j=greedy.length-1;}
+  greedy[j].used+=sizes[i];greedy[j].items.push(items[i]);
+ }
+ let best=greedy, nodes=0, aborted=false;
+ for(let target=lower;target<greedy.length;target++){
+  const bins=Array.from({length:target},()=>({used:0,items:[]}));
+  let found=null;
+  function dfs(idx){
+   if(++nodes>1200000){aborted=true;return false;}
+   if(idx===items.length){found=bins.map(b=>({used:b.used,items:[...b.items]}));return true;}
+   const size=sizes[idx],seen=new Set();
+   for(let b=0;b<bins.length;b++){
+    const bin=bins[b],key=Math.round(bin.used*1000);
+    if(seen.has(key))continue;seen.add(key);
+    if(bin.used+size<=stock+1e-8){
+     bin.used+=size;bin.items.push(items[idx]);
+     if(dfs(idx+1))return true;
+     bin.items.pop();bin.used-=size;
+    }
+    if(bin.used===0)break;
+   }
+   return false;
+  }
+  if(dfs(0)){best=found;break;}
+  if(aborted)break;
+ }
+ return {bins:best,stock,kerf,totalPieces:items.length,optimal:!aborted};
+}
+function fmt(n){return Number(n.toFixed(1)).toLocaleString('ja-JP');}
+function render(result){
+ lastResult=result;$('result').style.display='block';$('bars').textContent=result.bins.length+'本';
+ const waste=result.bins.reduce((s,b)=>s+(result.stock-b.used),0);
+ $('totalWaste').textContent=fmt(waste);
+ const used=result.totalPieces>0?result.bins.reduce((s,b)=>s+b.items.reduce((x,it)=>x+it.len,0),0):0;
+ $('efficiency').textContent=`${result.optimal?'最小本数を確認済み':'計算量の上限に達したため、以下は暫定案です'}\n製品合計 ${fmt(used)}mm ／ 切断ロス ${fmt(result.totalPieces*result.kerf)}mm ／ 材料使用率 ${fmt(used/(result.stock*result.bins.length)*100)}%`;
+ $('patterns').innerHTML='';
+ result.bins.forEach((b,i)=>{
+  const lengths=b.items.map(x=>x.len),product=lengths.reduce((a,v)=>a+v,0),kerfs=b.items.length*result.kerf,remain=result.stock-product-kerfs;
+  const div=document.createElement('div');div.className='bar';
+  const counts={};lengths.forEach(v=>counts[v]=(counts[v]||0)+1);
+  const tags=Object.entries(counts).map(([l,q])=>`${l}mm × ${q}`).join('　');
+  div.innerHTML=`<div class="bar-title"><span>定尺材 ${i+1}</span><small>残材 ${fmt(remain)}mm</small></div>
+  <div class="track"><div class="segment" style="width:${product/result.stock*100}%"></div><div class="waste" style="width:${(kerfs+remain)/result.stock*100}%"></div></div>
+  <div class="detail"><span class="tag">${tags}</span><br>製品 ${fmt(product)}mm ＋ 切断ロス ${fmt(kerfs)}mm ＋ 残材 ${fmt(remain)}mm</div>`;
+  $('patterns').appendChild(div);
+ });
+ $('result').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function calculate(){
+ try{$('error').textContent='';render(solve(getInput()));}
+ catch(e){$('error').textContent=e.message;$('result').style.display='none';}
+}
+$('add').onclick=()=>addRow();
+$('calculate').onclick=calculate;
+function snapshot(){return {stock:Number($('stock').value),kerf:Number($('kerf').value),rows:[...$('rows').children].map(r=>({length:r.querySelector('.len').value,qty:r.querySelector('.qty').value}))};}
+function loadSnapshot(s){
+ $('stock').value=s.stock;$('kerf').value=s.kerf;$('rows').innerHTML='';
+ s.rows.forEach(r=>addRow(r.length,r.qty));if(!s.rows.length)addRow();
+ calculate();
+}
+function readSaved(){try{return JSON.parse(localStorage.getItem('materialPlans')||'[]')}catch{return []}}
+function writeSaved(a){localStorage.setItem('materialPlans',JSON.stringify(a));}
+function drawSaved(){
+ const list=readSaved();$('saved').innerHTML='';
+ if(!list.length){$('saved').innerHTML='<div class="empty">保存データはありません。</div>';return;}
+ list.forEach((p,i)=>{
+  const d=document.createElement('div');d.className='saved-item';
+  const info=document.createElement('div');const strong=document.createElement('strong');strong.textContent=p.name;const small=document.createElement('small');small.textContent=`定尺 ${p.data.stock}mm · ${p.data.rows.length}種類`;info.append(strong,small);
+  const btns=document.createElement('div');btns.className='actions';btns.style.flex='0 0 auto';
+  const open=document.createElement('button');open.className='secondary';open.textContent='開く';open.onclick=()=>loadSnapshot(p.data);
+  const del=document.createElement('button');del.className='ghost';del.textContent='削除';del.onclick=()=>{if(confirm(`「${p.name}」を削除しますか？`)){const a=readSaved();a.splice(i,1);writeSaved(a);drawSaved();}};
+  btns.append(open,del);d.append(info,btns);$('saved').appendChild(d);
+ });
+}
+$('save').onclick=()=>{
+ try{
+  const data=snapshot();getInput();
+  const name=$('planName').value.trim();if(!name){alert('保存名を入力してください。');return;}
+  const a=readSaved();const idx=a.findIndex(p=>p.name===name);
+  if(idx>=0&&!confirm('同じ名前の保存データがあります。上書きしますか？'))return;
+  const entry={name,data,updated:new Date().toISOString()};
+  if(idx>=0)a[idx]=entry;else a.unshift(entry);
+  writeSaved(a);drawSaved();alert('保存しました。');
+ }catch(e){alert(e.message);}
+};
+addRow();drawSaved();
+</script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+</script></body></html>
